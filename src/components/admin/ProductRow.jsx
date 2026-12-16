@@ -3,6 +3,7 @@ import { Check, ToggleLeft, ToggleRight, UploadCloud, Loader2, X } from "lucide-
 import ProductImage from "../ProductImage";
 import { SIZES, CATEGORIES, sizeLabel } from "../../data/products";
 import { toggleActive, updateProduct, addProductImage, removeProductImage } from "../../data/productsApi";
+import { ImageError, formatBytes } from "../../lib/optimizeImage";
 
 const MAX_IMAGES = 6;
 
@@ -16,6 +17,8 @@ export default function ProductRow({ product, onUpdated }) {
   const [saved, setSaved] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadInfo, setUploadInfo] = useState("");
+  const [uploadError, setUploadError] = useState("");
   const [removingUrl, setRemovingUrl] = useState(null);
   const [togglingActive, setTogglingActive] = useState(false);
   const fileInputRef = useRef(null);
@@ -51,12 +54,25 @@ export default function ProductRow({ product, onUpdated }) {
   };
 
   const handleFile = async (file) => {
-    if (!file || !file.type.startsWith("image/") || images.length >= MAX_IMAGES) return;
+    if (!file || uploading || images.length >= MAX_IMAGES) return;
     setUploading(true);
+    setUploadInfo("");
+    setUploadError("");
     try {
-      const updatedImages = await addProductImage(product.id, file, images);
+      const { images: updatedImages, finalSize } = await addProductImage(product.id, file, images);
       setImages(updatedImages);
       onUpdated({ ...product, images: updatedImages, image: updatedImages[0] });
+      setUploadInfo(
+        finalSize < file.size
+          ? `${formatBytes(file.size)} → ${formatBytes(finalSize)}`
+          : `${formatBytes(finalSize)} (ya era liviana)`
+      );
+    } catch (err) {
+      setUploadError(
+        err instanceof ImageError
+          ? err.message
+          : "No se pudo subir la foto. Revisá tu conexión y probá de nuevo."
+      );
     } finally {
       setUploading(false);
     }
@@ -138,6 +154,16 @@ export default function ProductRow({ product, onUpdated }) {
             </div>
           )}
         </div>
+        {uploadInfo && (
+          <p role="status" className="mt-1.5 w-40 text-[10px] text-stone font-mono">
+            {uploadInfo}
+          </p>
+        )}
+        {uploadError && (
+          <p role="alert" className="mt-1.5 w-40 text-[10px] text-red-700 font-mono">
+            {uploadError}
+          </p>
+        )}
       </td>
 
       <td className="p-3">

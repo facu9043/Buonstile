@@ -1,5 +1,6 @@
 import { supabase } from "../lib/supabase";
 import { SITE_ID } from "../lib/site";
+import { optimizeImage } from "../lib/optimizeImage";
 import { CATEGORIES, SIZES } from "./products";
 
 // Convierte una fila de la tabla "products" a la forma que ya usan
@@ -92,21 +93,27 @@ export async function toggleActive(id, active) {
   await updateProduct(id, { active });
 }
 
-// Sube una foto nueva y la agrega al final de la galeria del producto
-// (no reemplaza las que ya tenia).
+// Optimiza una foto nueva, la sube y la agrega al final de la galeria del
+// producto (no reemplaza las que ya tenia). Devuelve tambien el peso final.
 export async function addProductImage(id, file, currentImages = []) {
-  const ext = file.name.split(".").pop();
+  const optimized = await optimizeImage(file);
+  // "webp"; "jpg" desde iPhone; o el formato original si ya era mas liviano.
+  const ext = optimized.type.split("/")[1].replace("jpeg", "jpg");
   const path = `${SITE_ID}/${id}-${Date.now()}.${ext}`;
 
   const { error: uploadError } = await supabase.storage
     .from("product-images")
-    .upload(path, file, { upsert: false });
+    .upload(path, optimized, {
+      upsert: false,
+      contentType: optimized.type,
+      cacheControl: "31536000",
+    });
   if (uploadError) throw uploadError;
 
   const { data } = supabase.storage.from("product-images").getPublicUrl(path);
   const images = [...currentImages, data.publicUrl];
   await updateProduct(id, { images });
-  return images;
+  return { images, finalSize: optimized.size };
 }
 
 // Saca una foto puntual de la galeria del producto.
